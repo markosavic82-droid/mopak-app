@@ -1,0 +1,16 @@
+# MOPAK - Sweet Collina Production & Packaging System
+## Project Overview
+MOPAK is an internal production management system for Sweet Collina d.o.o., a restaurant/bakery chain with 6 locations in Belgrade.
+## Architecture
+- Frontend: React 18 + Vite 7 (port 5173)
+- Backend: Node.js v20 + Express (port 3002, PM2: collina-api)
+- ERP Database: Pantheon on SQL Server 192.168.1.15:1433
+- Operational Database: Supabase (hlmprmebwpndfgrunjok.supabase.co)
+- Server: Debian 192.168.1.16, Cloudflare Tunnel magacin.collina.co.rs
+## Critical Rule: Pantheon NE DIRATI
+Pantheon SQL Server is READ-ONLY. No new tables. All new data goes to Supabase with mopak_* prefix.
+## Branding
+- Primary color: #c83c3c (Collina red)
+- Dark theme: background #12121f, cards #1a1a30, borders #2a2a45
+## API Base
+VITE_API_URL=http://192.168.1.16:3002/api
