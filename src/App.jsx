@@ -1,54 +1,97 @@
 import { useState } from 'react';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './hooks/useAuth';
 import api from './services/api';
+
+// MOPAK module imports
+import MopakLayout from './modules/mopak/pages/MopakLayout';
+import MopakDashboardPage from './modules/mopak/pages/MopakDashboardPage';
+import StanjePage from './modules/mopak/pages/StanjePage';
+import TrebovanjaPage from './modules/mopak/pages/TrebovanjaPage';
+import NabavkaPage from './modules/mopak/pages/NabavkaPage';
+import ZadaciPage from './modules/mopak/pages/ZadaciPage';
 
 function LoginPage() {
   const { login } = useAuth();
   const [u, setU] = useState('');
   const [p, setP] = useState('');
   const [err, setErr] = useState('');
+  const [loading, setLoading] = useState(false);
 
   async function go(e) {
     e.preventDefault();
+    setLoading(true);
+    setErr('');
     try {
       const d = await api.login(u, p);
       if (d.status === 'OK') login(d.korisnik);
-      else setErr(d.poruka || 'Greska');
-    } catch(x) { setErr('Pogresno ime ili lozinka'); }
+      else setErr(d.poruka || 'Greška pri prijavi');
+    } catch(x) { 
+      setErr('Pogrešno ime ili lozinka'); 
+    } finally {
+      setLoading(false);
+    }
   }
 
-  const box = { background:'#1a1a30', padding:40, borderRadius:16, width:380, border:'1px solid #2a2a45' };
-  const inp = { width:'100%', padding:10, marginBottom:12, background:'rgba(255,255,255,.05)', border:'1px solid #2a2a45', borderRadius:6, color:'white', fontSize:14 };
-
   return (
-    <div style={{ minHeight:'100vh', display:'flex', alignItems:'center', justifyContent:'center', background:'#12121f' }}>
-      <form onSubmit={go} style={box}>
-        <div style={{ textAlign:'center', marginBottom:24 }}>
-          <div style={{ width:64, height:64, borderRadius:'50%', background:'#c83c3c', margin:'0 auto 12px', display:'flex', alignItems:'center', justifyContent:'center', color:'white', fontSize:22, fontWeight:700 }}>SC</div>
-          <h1 style={{ color:'white', fontSize:20 }}>Sweet Collina</h1>
-          <p style={{ color:'#888', fontSize:12 }}>MOPAK</p>
+    <div className="min-h-screen flex items-center justify-center" style={{ background: '#0f1117' }}>
+      <form onSubmit={go} className="p-10 rounded-2xl w-96 border border-white/[0.08]" 
+        style={{ background: 'rgba(255,255,255,0.035)', backdropFilter: 'blur(40px)' }}>
+        <div className="text-center mb-8">
+          <div className="w-16 h-16 rounded-full mx-auto mb-3 flex items-center justify-center text-white text-xl font-bold"
+            style={{ background: 'linear-gradient(135deg, #fb923c, #f97316)' }}>SC</div>
+          <h1 className="text-white text-xl font-bold">Sweet Collina</h1>
+          <p className="text-white/40 text-xs mt-1 tracking-widest">MOPAK</p>
         </div>
-        {err && <div style={{ color:'#e55', marginBottom:12, textAlign:'center' }}>{err}</div>}
-        <input value={u} onChange={e=>setU(e.target.value)} placeholder="Korisnicko ime" style={inp} />
-        <input type="password" value={p} onChange={e=>setP(e.target.value)} placeholder="Lozinka" style={inp} />
-        <button type="submit" style={{ width:'100%', padding:12, background:'#c83c3c', color:'white', border:'none', borderRadius:6, fontSize:14, fontWeight:700, cursor:'pointer' }}>Prijavi se</button>
+        {err && <div className="text-red-400 text-sm text-center mb-4 p-2 rounded-lg bg-red-500/10">{err}</div>}
+        <input value={u} onChange={e=>setU(e.target.value)} placeholder="Korisničko ime" 
+          className="w-full p-3 mb-3 rounded-xl text-sm text-white placeholder-white/30 border border-white/[0.08] focus:border-orange-400/50 outline-none transition-colors"
+          style={{ background: 'rgba(255,255,255,0.04)' }} />
+        <input type="password" value={p} onChange={e=>setP(e.target.value)} placeholder="Lozinka" 
+          className="w-full p-3 mb-4 rounded-xl text-sm text-white placeholder-white/30 border border-white/[0.08] focus:border-orange-400/50 outline-none transition-colors"
+          style={{ background: 'rgba(255,255,255,0.04)' }} />
+        <button type="submit" disabled={loading}
+          className="w-full p-3 rounded-xl text-sm font-bold text-white transition-all hover:opacity-90 disabled:opacity-50"
+          style={{ background: 'linear-gradient(135deg, #fb923c, #f97316)' }}>
+          {loading ? '...' : 'Prijavi se'}
+        </button>
       </form>
     </div>
   );
 }
 
-function MainApp() {
-  const { user, logout } = useAuth();
-  if (!user) return <LoginPage />;
-  return (
-    <div style={{ minHeight:'100vh', background:'#12121f', color:'white', padding:24 }}>
-      <h1>MOPAK — {user.punoIme || user.ime}</h1>
-      <p style={{ color:'#888', marginTop:8 }}>Skeleton spreman. Uloga: {user.uloga}</p>
-      <button onClick={logout} style={{ marginTop:16, background:'#c83c3c', color:'white', border:'none', padding:'8px 16px', borderRadius:6, cursor:'pointer' }}>Odjava</button>
+function AppRoutes() {
+  const { user, loading } = useAuth();
+  
+  if (loading) return (
+    <div className="min-h-screen flex items-center justify-center" style={{ background: '#0f1117' }}>
+      <div className="text-white/40">Učitavanje...</div>
     </div>
+  );
+  
+  if (!user) return <LoginPage />;
+
+  return (
+    <Routes>
+      <Route path="/mopak" element={<MopakLayout />}>
+        <Route index element={<Navigate to="dashboard" replace />} />
+        <Route path="dashboard" element={<MopakDashboardPage />} />
+        <Route path="stanje" element={<StanjePage />} />
+        <Route path="trebovanja" element={<TrebovanjaPage />} />
+        <Route path="nabavka" element={<NabavkaPage />} />
+        <Route path="zadaci" element={<ZadaciPage />} />
+      </Route>
+      <Route path="*" element={<Navigate to="/mopak" replace />} />
+    </Routes>
   );
 }
 
 export default function App() {
-  return <AuthProvider><MainApp /></AuthProvider>;
+  return (
+    <BrowserRouter>
+      <AuthProvider>
+        <AppRoutes />
+      </AuthProvider>
+    </BrowserRouter>
+  );
 }
