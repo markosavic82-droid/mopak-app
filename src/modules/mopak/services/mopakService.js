@@ -184,7 +184,7 @@ export const mopakService = {
           lokacija_code: lokacijaCode,
           status: 'NOVO',
           tip: 'mp',
-          kreirao_user_id: userId,
+          kreirao_user_id: userId?.length > 10 ? userId : null,
           kreirao_ime: userName,
           napomena: napomena,
         })
@@ -301,7 +301,7 @@ export const mopakService = {
           status: 'DRAFT',
           tip: 'plansko',
           napomena,
-          kreirao_user_id: userId,
+          kreirao_user_id: userId?.length > 10 ? userId : null,
         })
         .select()
         .single();

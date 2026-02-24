@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { findLok, locColor } from '../config/mopakConfig';
 import { mopakService } from '../services/mopakService';
+import NovoTrebovanjeModal from '../components/trebovanja/NovoTrebovanjeModal';
 
 const COLUMNS = [
   { key: 'NOVO', label: 'Novo', color: '#60a5fa' },
@@ -38,6 +39,7 @@ export default function TrebovanjaPage() {
   const [loading, setLoading] = useState(true);
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [showDone, setShowDone] = useState(false);
+  const [showModal, setShowModal] = useState(false);
 
   const loadOrders = useCallback(async () => {
     setLoading(true);
@@ -75,6 +77,11 @@ export default function TrebovanjaPage() {
     }
   };
 
+  const handleCreated = (order) => {
+    showToast?.(`Trebovanje ${order?.order_number || ''} kreirano`);
+    loadOrders();
+  };
+
   const grouped = {};
   COLUMNS.forEach(c => { grouped[c.key] = []; });
   orders.forEach(o => {
@@ -83,7 +90,7 @@ export default function TrebovanjaPage() {
   });
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 min-h-[calc(100vh-120px)]">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
@@ -100,8 +107,9 @@ export default function TrebovanjaPage() {
           </button>
         </div>
         <button
-          disabled
-          className="text-[12px] px-3 py-1.5 rounded-lg bg-white/[0.04] border border-white/[0.08] text-white/30 cursor-not-allowed"
+          onClick={() => setShowModal(true)}
+          className="text-[12px] px-4 py-1.5 rounded-lg font-bold text-white transition-all hover:opacity-90"
+          style={{ background: 'linear-gradient(135deg, #fb923c, #f97316)' }}
         >
           + Novo trebovanje
         </button>
@@ -290,6 +298,13 @@ export default function TrebovanjaPage() {
           </div>
         </div>
       )}
+
+      {/* Novo Trebovanje Modal */}
+      <NovoTrebovanjeModal
+        isOpen={showModal}
+        onClose={() => setShowModal(false)}
+        onCreated={handleCreated}
+      />
     </div>
   );
 }
