@@ -6,31 +6,66 @@
 
 import api from '../../../services/api';
 import { supabase, TENANT_ID } from '../../../lib/supabase';
-import * as mock from '../mock/mopakMockData';
+import { LOKACIJE, PANTHEON_WH_MAP } from '../config/mopakConfig';
+
+export const CM_UUID = 'f942aad4-78e9-4d05-b13b-253ad94d50e4';
+
 
 export const mopakService = {
 
   // ═══════════════════════════════════════
   // STANJE — Pantheon via backend :3002
+  // Returns: { [lokacijaUUID]: [ {sifra, naziv, kolicina, jm, minZaliha, optZaliha, status} ] }
   // ═══════════════════════════════════════
 
-  async getStanje(lokacijaCode) {
+  /**
+   * Fetch stock for a single location by UUID.
+   * Returns array of items: [{sifra, naziv, kolicina, jm, minZaliha, ...}]
+   */
+  async getStanje(lokacijaId) {
     try {
-      if (!lokacijaCode || lokacijaCode === 'sve') {
-        // Za "Sve lokacije" matricu — dohvati iz Supabase keširano stanje
-        const { data, error } = await supabase
-          .from('pth_stanje_zaliha')
-          .select('*')
-          .eq('tenant_id', TENANT_ID);
-        if (error) throw error;
-        return data || [];
+      const whName = PANTHEON_WH_MAP[lokacijaId];
+      if (!whName) {
+        console.warn(`[mopakService] No Pantheon warehouse mapped for ${lokacijaId}`);
+        return [];
       }
-      // Za pojedinačnu lokaciju — backend API sa živim Pantheon podacima
-      const data = await api.getStanjeMagacina(lokacijaCode);
-      return data;
+      // encodeURIComponent handles special chars in warehouse names
+      const data = await api.getStanjeMagacina(encodeURIComponent(whName.trim()));
+      return Array.isArray(data) ? data : [];
     } catch (e) {
-      console.error('[mopakService] getStanje error:', e);
-      return mock.MOCK_STANJE[lokacijaCode] || {};
+      console.error(`[mopakService] getStanje error for ${lokacijaId}:`, e);
+      return [];
+    }
+  },
+
+  /**
+   * Fetch stock for ALL locations in parallel.
+   * Returns: { [lokacijaUUID]: [ {sifra, naziv, kolicina, jm, minZaliha, ...} ] }
+   */
+  async getStanjeAllLocations() {
+    try {
+      const data = await api.getCmStanje();
+      const items = Array.isArray(data) ? data : [];
+      return { [CM_UUID]: items };
+    } catch (e) {
+      console.error('[mopakService] getStanjeAllLocations error:', e);
+      return { [CM_UUID]: [] };
+    }
+  },
+
+  /**
+   * Fetch items below minimum for a warehouse.
+   * If no wh specified, fetches for all.
+   */
+  async getBelowMinimum(lokacijaId) {
+    try {
+      const whName = lokacijaId ? PANTHEON_WH_MAP[lokacijaId] : null;
+      const encoded = whName ? encodeURIComponent(whName.trim()) : null;
+      const data = await api.getIspodMinimuma(encoded);
+      return Array.isArray(data) ? data : [];
+    } catch (e) {
+      console.error('[mopakService] getBelowMinimum error:', e);
+      return [];
     }
   },
 
@@ -54,7 +89,7 @@ export const mopakService = {
       return data;
     } catch (e) {
       console.error('[mopakService] getArtikli error:', e);
-      return mock.MOCK_ARTIKLI || [];
+      return [];
     }
   },
 
@@ -80,11 +115,10 @@ export const mopakService = {
         .eq('tenant_id', TENANT_ID);
       if (error) throw error;
       if (data && data.length > 0) return data;
-      // Fallback na backend below-minimum
-      return await api.getIspodMinimuma();
+      return [];
     } catch (e) {
       console.error('[mopakService] getMinStanja error:', e);
-      return mock.MOCK_MIN_STANJA;
+      return [];
     }
   },
 
@@ -98,7 +132,7 @@ export const mopakService = {
       return data;
     } catch (e) {
       console.error('[mopakService] getBom error:', e);
-      return mock.MOCK_BOM[artiklIdent] || [];
+      return [];
     }
   },
 
@@ -129,19 +163,17 @@ export const mopakService = {
       return data || [];
     } catch (e) {
       console.error('[mopakService] getTrebovanja error:', e);
-      // Fallback: try backend
       try {
         const backendData = await api.getTrebovanjaLista();
         return backendData?.data || backendData || [];
       } catch {
-        return mock.MOCK_TREBOVANJA;
+        return [];
       }
     }
   },
 
   async createTrebovanje(lokacijaId, lokacijaCode, items, userId, userName, napomena) {
     try {
-      // 1. Kreiraj u Supabase za Kanban tracking
       const orderNumber = `TREB-${Date.now()}`;
       const { data: order, error } = await supabase
         .from('mopak_orders')
@@ -161,10 +193,9 @@ export const mopakService = {
 
       if (error) throw error;
 
-      // 2. Dodaj stavke
       const orderItems = items.map(item => ({
         order_id: order.id,
-        ac_ident: item.ac_ident || item.ident,
+        ac_ident: item.ac_ident || item.sifra || item.ident,
         naziv: item.naziv || item.name,
         kategorija: item.kategorija,
         jm: item.jm,
@@ -177,11 +208,10 @@ export const mopakService = {
 
       if (itemsError) throw itemsError;
 
-      // 3. Takođe kreiraj u Pantheonu preko backend-a
       try {
         await api.kreirajTrebovanje(
           lokacijaCode,
-          items.map(i => ({ ident: i.ac_ident || i.ident, qty: i.kolicina || i.qty })),
+          items.map(i => ({ ident: i.ac_ident || i.sifra || i.ident, qty: i.kolicina || i.qty })),
           napomena
         );
       } catch (pantheonErr) {
@@ -198,7 +228,6 @@ export const mopakService = {
   async updateTrebovanjeStatus(id, newStatus, userId) {
     try {
       const update = { status: newStatus, updated_at: new Date().toISOString() };
-
       if (newStatus === 'ODOBRENO') update.odobrio_user_id = userId;
 
       const { error } = await supabase
@@ -208,7 +237,6 @@ export const mopakService = {
 
       if (error) throw error;
 
-      // Kad se prebaci u U_PRIPREMI, kreiraj warehouse task
       if (newStatus === 'U_PRIPREMI') {
         const { data: order } = await supabase
           .from('mopak_orders')
@@ -258,7 +286,7 @@ export const mopakService = {
       return data || [];
     } catch (e) {
       console.error('[mopakService] getNabavke error:', e);
-      return mock.MOCK_NABAVKE;
+      return [];
     }
   },
 
@@ -282,7 +310,7 @@ export const mopakService = {
 
       const procItems = items.map(item => ({
         procurement_id: proc.id,
-        ac_ident: item.ac_ident || item.ident,
+        ac_ident: item.ac_ident || item.sifra || item.ident,
         naziv: item.naziv,
         jm: item.jm,
         narucena_kol: item.kolicina || item.qty,
@@ -307,7 +335,6 @@ export const mopakService = {
 
       if (error) throw error;
 
-      // Kad nabavka stigne (NA_PUTU → ISPORUCENO), kreiraj warehouse task za prijem
       if (newStatus === 'ISPORUCENO') {
         const { data: proc } = await supabase
           .from('mopak_procurement')
@@ -367,7 +394,6 @@ export const mopakService = {
 
       if (error) throw error;
 
-      // Kad task postane OTPREMLJENO, ažuriraj trebovanje na POSLATO
       if (newStatus === 'OTPREMLJENO') {
         const { data: task } = await supabase
           .from('mopak_warehouse_tasks')
@@ -391,7 +417,7 @@ export const mopakService = {
   },
 
   // ═══════════════════════════════════════
-  // PROIZVODNJA — Supabase (pth_pro_nalozi - postojeća tabela)
+  // PROIZVODNJA — Supabase (pth_pro_nalozi)
   // ═══════════════════════════════════════
 
   async getProizvodnjaNalozi(proizvodjaCode = null) {
@@ -418,9 +444,7 @@ export const mopakService = {
   async updateProductionLineStatus(nalogId, stavkaId, newStatus) {
     try {
       const update = {};
-      if (newStatus === 'zavrsen') {
-        update.zavrsen = true;
-      }
+      if (newStatus === 'zavrsen') update.zavrsen = true;
 
       const { error } = await supabase
         .from('pth_pro_nalog_stavke')
@@ -497,6 +521,44 @@ export const mopakService = {
     } catch (e) {
       console.error('[mopakService] getInventoryCounts error:', e);
       return [];
+    }
+  },
+
+  // ═══════════════════════════════════════
+  // KPI / DASHBOARD COUNTS — from live data
+  // ═══════════════════════════════════════
+
+  async getDashboardKpi() {
+    try {
+      const [trebRes, taskRes, problemRes] = await Promise.allSettled([
+        supabase
+          .from('mopak_orders')
+          .select('id, status', { count: 'exact' })
+          .eq('tenant_id', TENANT_ID)
+          .neq('status', 'ISPORUCENO'),
+        supabase
+          .from('mopak_warehouse_tasks')
+          .select('id, status', { count: 'exact' })
+          .eq('tenant_id', TENANT_ID)
+          .neq('status', 'OTPREMLJENO'),
+        supabase
+          .from('mopak_problems')
+          .select('id', { count: 'exact' })
+          .eq('tenant_id', TENANT_ID)
+          .eq('status', 'otvoreno'),
+      ]);
+
+      const trebovanja = trebRes.status === 'fulfilled' ? (trebRes.value.data || []) : [];
+      const tasks = taskRes.status === 'fulfilled' ? (taskRes.value.data || []) : [];
+
+      return {
+        trebovanjaCount: trebovanja.length,
+        naPutuCount: trebovanja.filter(t => t.status === 'POSLATO').length,
+        zadaciCount: tasks.length,
+      };
+    } catch (e) {
+      console.error('[mopakService] getDashboardKpi error:', e);
+      return { trebovanjaCount: 0, naPutuCount: 0, zadaciCount: 0 };
     }
   },
 

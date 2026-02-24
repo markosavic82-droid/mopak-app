@@ -37,6 +37,23 @@ export const LOC_SHORT_MAP = {
   "pro-meso": "d1eebc99-9c0b-4ef8-bb6d-6bb9bd380021",
 };
 
+// ═══════════════════════════════════════
+// PANTHEON WAREHOUSE NAME MAP
+// Lokacija UUID → Pantheon magacin naziv za /api/stock/warehouse/:name
+// PAŽNJA: "MP – Dravska" ima en-dash i newline u Pantheonu, trimujemo na API nivou
+// ═══════════════════════════════════════
+export const PANTHEON_WH_MAP = {
+  "b1eebc99-9c0b-4ef8-bb6d-6bb9bd380004": "MP – Dravska",  // VRC / Vračar
+  "b1eebc99-9c0b-4ef8-bb6d-6bb9bd380003": "MP-NBG",
+  "b1eebc99-9c0b-4ef8-bb6d-6bb9bd380001": "MP-PAL",        // BB / Banovo Brdo
+  "b1eebc99-9c0b-4ef8-bb6d-6bb9bd380002": "MP-P47",
+  "b1eebc99-9c0b-4ef8-bb6d-6bb9bd380006": "MP-P96",
+  "b1eebc99-9c0b-4ef8-bb6d-6bb9bd380005": "ROBA - Food Truck", // FT
+  "f942aad4-78e9-4d05-b13b-253ad94d50e4": "Centralni magacin", // CM
+  "d1eebc99-9c0b-4ef8-bb6d-6bb9bd380020": "PRO-PEKARA",
+  "d1eebc99-9c0b-4ef8-bb6d-6bb9bd380021": "Pro-meso",
+};
+
 // VD Mapping for Pantheon integration
 export const VD_MAP = {
   "b1eebc99-9c0b-4ef8-bb6d-6bb9bd380004": { prenos: "2001", trebovanje: "0204", magacin: "Roba Dravska" },
@@ -51,11 +68,18 @@ export const VD_MAP = {
 
 export const MP_LOKS = LOKACIJE.filter(l => l.tip === "mp");
 export const CENTRAL_LOKS = LOKACIJE.filter(l => l.tip !== "mp");
+export const ALL_STOCK_LOKS = LOKACIJE.filter(l => l.tip === "mp" || l.tip === "magacin");
 
 export const locColor = (id) => LOC_COLORS[id] || "#60a5fa";
 export const findLok = (id) => LOKACIJE.find(l => l.id === id);
 export const findLokByCode = (code) => LOKACIJE.find(l => l.code === code);
-export const findArt = (id, artikli) => (artikli || []).find(a => a.id === id);
+export const findArt = (sifra, artikli) => (artikli || []).find(a => a.sifra === sifra || a.id === sifra);
+
+// Helper: resolve lokacija ID (handles both UUID and legacy short IDs)
+export const resolveLokId = (id) => LOC_SHORT_MAP[id] || id;
+
+// Helper: get Pantheon warehouse name for a lokacija UUID
+export const getPantheonWh = (lokId) => PANTHEON_WH_MAP[lokId] || null;
 
 export const KATEGORIJE = [
   { id: "pekara", naziv: "Pekara", ico: "🍞" },

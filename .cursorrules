@@ -1,16 +1,243 @@
 # MOPAK - Sweet Collina Production & Packaging System
+
 ## Project Overview
-MOPAK is an internal production management system for Sweet Collina d.o.o., a restaurant/bakery chain with 6 locations in Belgrade.
+MOPAK is an internal production/warehouse management system for Sweet Collina d.o.o., a restaurant/bakery chain with 6 MP locations in Belgrade. It manages the flow of goods from ordering (trebovanje) through warehouse prep, delivery, and receipt at locations.
+
 ## Architecture
-- Frontend: React 18 + Vite 7 (port 5173)
-- Backend: Node.js v20 + Express (port 3002, PM2: collina-api)
+- Frontend: React 18 + Vite 7 (port 5173), Tailwind CSS
+- Backend: Node.js v20 + Express (port 3002, PM2: collina-api) — SEPARATE REPO (`collina-magacin-app`), do NOT edit
 - ERP Database: Pantheon on SQL Server 192.168.1.15:1433
-- Operational Database: Supabase (hlmprmebwpndfgrunjok.supabase.co)
-- Server: Debian 192.168.1.16, Cloudflare Tunnel magacin.collina.co.rs
-## Critical Rule: Pantheon NE DIRATI
-Pantheon SQL Server is READ-ONLY. No new tables. All new data goes to Supabase with mopak_* prefix.
-## Branding
-- Primary color: #c83c3c (Collina red)
-- Dark theme: background #12121f, cards #1a1a30, borders #2a2a45
-## API Base
-VITE_API_URL=http://192.168.1.16:3002/api
+- Operational Database: Supabase (`hlmprmebwpndfgrunjok.supabase.co`)
+- Server: Debian 192.168.1.16, Cloudflare Tunnel `magacin.collina.co.rs`
+
+## Critical Rules
+1. **Pantheon is READ-ONLY** from frontend. All writes go through backend API.
+2. **All new tables** use Supabase with `mopak_*` prefix.
+3. **Backend repo is separate.** This repo is FRONTEND ONLY.
+4. **TENANT_ID = `80ad41ad-769b-4c2c-b7e5-7547b244bae5`** — always filter by this.
+
+## Branding & Design System
+- Primary color: `#c83c3c` (Collina red)
+- Dark theme background: `#0f1117`
+- Card background: `rgba(255,255,255,0.04)` with `border border-white/[0.08]`
+- Text: `text-white/90` primary, `text-white/40` secondary
+- Status colors: blue `#60a5fa`, yellow `#fbbf24`, green `#4ade80`, red `#fb7185`, purple `#a78bfa`, orange `#fb923c`, teal `#2dd4bf`
+- Font sizes: `text-[13px]` for UI elements, `text-[11px]` for labels/meta
+- Rounded corners: `rounded-lg` for cards, `rounded-xl` for modals
+- NO emojis in production UI (use colored dots/badges instead)
+- Kanban cards: dark bg, colored left border (4px) indicating status
+- Glassmorphism: `backdropFilter: 'blur(40px)'` on overlays
+
+## Imports — EXACT PATHS
+```javascript
+// Supabase
+import { supabase } from '../../../lib/supabase';       // from pages/
+import { supabase, TENANT_ID } from '../../../lib/supabase';
+
+// Backend API
+import api from '../../../services/api';                  // from pages/
+
+// MOPAK Config
+import { LOKACIJE, MP_LOKS, CENTRAL_LOKS, locColor, findLok, findLokByCode,
+         PANTHEON_WH_MAP, VD_MAP, getPantheonWh, resolveLokId,
+         KATEGORIJE, TREBOVANJE_STATUSES, MAGACIN_STATUSES, MAGACIN_COLUMNS,
+         PRODUCTION_STATUSES, NABAVKA_STATUSES, ZADACI_STATUSES,
+         TASK_TYPES, TASK_TYPE_META, PRIORITY_COLORS, rokColor
+       } from '../config/mopakConfig';
+
+// MOPAK Service
+import { mopakService } from '../services/mopakService';
+
+// Context hook (in pages that are children of MopakLayout)
+import { useOutletContext } from 'react-router-dom';
+// Usage: const { activeLok, stanje, loading, refreshStanje, showToast } = useOutletContext();
+```
+
+## API Service Methods (from src/services/api.js)
+```javascript
+// Stock (Pantheon read)
+api.getMagacini()                    // GET /stock/warehouses
+api.getStanjeMagacina(whName)        // GET /stock/warehouse/:name (URL-encoded)
+api.getIspodMinimuma(whName?)        // GET /stock/below-minimum/:wh?
+api.searchArtikli(term)              // GET /items/search/:term
+api.getArtikalBOM(ident)             // GET /items/:ident/bom
+api.getArtikli()                     // GET /trebovanje/artikli
+
+// Trebovanje (Pantheon write via backend)
+api.kreirajTrebovanje(radnja, stavke, napomena)  // POST /trebovanje/submit
+api.posaljiTrebovanje(key, userId, izmene)       // POST /trebovanje/posalji/:key
+api.primiTrebovanje(key, userId)                 // POST /trebovanje/primi/:key
+api.getTrebovanjaLista(params?)                  // GET /trebovanje/lista
+api.getTrebovanjeDetalji(key)                    // GET /trebovanje/detalji/:key
+api.getRadnje()                                  // GET /trebovanje/radnje
+api.getNedostaje()                               // GET /trebovanje/nedostaje
+api.getPrenosi()                                 // GET /trebovanje/prenosi
+
+// Slanje/Proizvodnja
+api.getSlanjaLista(status?)           // GET /slanje/lista
+api.getSlanjeDetalji(id)              // GET /slanje/detalji/:id
+api.getProizvodiSaSastavnicom()       // GET /slanje/proizvodi
+api.getSastavnica(ident)              // GET /slanje/sastavnica/:ident
+```
+
+## LOKACIJE (exact UUIDs from mopakConfig.js)
+```
+b1eebc99-9c0b-4ef8-bb6d-6bb9bd380004  VRC  Vračar     tip: mp
+b1eebc99-9c0b-4ef8-bb6d-6bb9bd380003  NBG  NBG        tip: mp
+b1eebc99-9c0b-4ef8-bb6d-6bb9bd380001  BB   B.Brdo     tip: mp
+b1eebc99-9c0b-4ef8-bb6d-6bb9bd380002  PEK  P47        tip: mp
+b1eebc99-9c0b-4ef8-bb6d-6bb9bd380006  KUH  P96        tip: mp
+b1eebc99-9c0b-4ef8-bb6d-6bb9bd380005  FT   Food Truck tip: mp
+f942aad4-78e9-4d05-b13b-253ad94d50e4  MAG  Cent.Mag.  tip: magacin
+d1eebc99-9c0b-4ef8-bb6d-6bb9bd380020  PRO-PEK Pro-Pekara  tip: proizvodnja
+d1eebc99-9c0b-4ef8-bb6d-6bb9bd380021  PRO-MES Pro-Meso    tip: proizvodnja
+```
+
+## Pantheon Warehouse Map
+MP locations have TWO magacins each:
+- **MP-xxx** = POS sales (negative numbers) — DO NOT use for MOPAK stock display
+- **ROBA-xxx** = Actual goods (currently empty, fills when transfers start)
+- **Centralni magacin** = Source for all transfers — main MOPAK stock view
+
+| Location | Lok UUID (last 4) | ROBA Magacin | VD Transfer |
+|----------|-------------------|-------------|-------------|
+| Vračar   | 0004 | Roba Dravska | VD 2001 |
+| P96      | 0006 | ROBA - P96 | VD 2002 |
+| NBG      | 0003 | ROBA - NBG | VD 2003 |
+| P47      | 0002 | ROBA - P47 | VD 2004 |
+| B.Brdo   | 0001 | ROBA - PAL | VD 2005 |
+| Food Truck | 0005 | ROBA - Food Truck | VD 2006 |
+
+## Supabase Tables (all exist in production)
+```
+mopak_orders              — Trebovanja with Kanban status workflow
+mopak_order_items         — Line items (narucena/potvrdjena/poslata/primljena kol)
+mopak_warehouse_tasks     — Kanban cards for warehouse workers
+mopak_inventory_config    — Min stock levels per item/location
+mopak_problems            — Problem board
+mopak_procurement         — Supplier purchase orders
+mopak_procurement_items   — Supplier order line items
+mopak_production_materials — Production raw materials
+mopak_delivery_tasks      — Delivery tasks (Tookan integration)
+mopak_inventory_counts    — Stock counts (popis)
+mopak_inventory_count_items — Stock count line items
+```
+
+### mopak_orders statuses (Kanban columns)
+```
+NOVO → ODOBRENO → U_OBRADI → SPREMNO → POSLATO → ISPORUCENO → PROKNJIZENO
+Also: STORNIRANO (cancelled)
+```
+
+### mopak_orders columns
+```
+id, tenant_id, order_number, lokacija_id, lokacija_code, status, tip, prioritet,
+rok_isporuke, napomena, kreirao_user_id, kreirao_ime, odobrio_user_id, pripremio_user_id,
+pantheon_order_key, pantheon_transfer_key, pantheon_doc_type,
+tookan_job_id, tookan_tracking_link,
+datum_odobrenja, datum_pripreme, datum_slanja, datum_isporuke, datum_knjizenja,
+created_at, updated_at
+```
+
+### mopak_order_items columns
+```
+id, order_id, ac_ident, naziv, kategorija, jm,
+narucena_kol, potvrdjena_kol, poslata_kol, primljena_kol, cena, napomena, created_at
+```
+
+### mopak_warehouse_tasks statuses (Kanban columns)
+```
+NOVO → PRIPREMA → PAKOVANJE → SPREMNO → OTPREMLJENO
+```
+
+### mopak_warehouse_tasks columns
+```
+id, tenant_id, tip, source_type, source_id, source_ref,
+destinacija_id, destinacija_code, status, prioritet, rok,
+magacioner_id, napomena, stavke (JSONB), created_at, updated_at
+```
+
+## Auth System
+Login via Supabase `users` table. User object in context:
+```javascript
+{
+  id, ime, prezime, punoIme, username,
+  uloga: 'admin' | 'magacioner' | 'dostavljac' | 'lokacija',
+  lokacija_id,           // default location UUID
+  permissions: {},       // mopak_permissions JSONB
+  lokacija_ids: [],      // allowed location UUIDs
+}
+```
+Access via `useAuth()` hook from `src/hooks/useAuth.js`.
+
+## MOPAK Workflow — Trebovanje
+```
+MP lokacija kreira → NOVO
+  → Admin odobri → ODOBRENO (reservation in Pantheon optional)
+  → CM priprema → U_OBRADI (creates mopak_warehouse_tasks NOVO)
+  → Spakovano → SPREMNO
+  → Vozač preuzeo → POSLATO (Tookan task optional)
+  → Lokacija potvrdi prijem → ISPORUCENO
+  → Pantheon prenos VD 2001-2006 → PROKNJIZENO
+```
+**CRITICAL: Pantheon transfer created ONLY on ISPORUCENO, not before.**
+
+## Frontend Structure
+```
+src/
+├── lib/supabase.js                    — Supabase client + TENANT_ID
+├── services/api.js                    — Backend API wrapper
+├── hooks/useAuth.js                   — Auth context
+├── App.jsx                            — Router: /mopak/* routes
+└── modules/mopak/
+    ├── config/mopakConfig.js          — All constants, maps, helpers
+    ├── services/mopakService.js       — Business logic (API + Supabase)
+    ├── hooks/useMopakContext.js        — Context hook
+    ├── pages/
+    │   ├── MopakLayout.jsx            — Layout, nav, data provider via Outlet context
+    │   ├── MopakDashboardPage.jsx     — KPIs + alerts + recent trebovanja
+    │   ├── StanjePage.jsx             — Stock view (matrix/cards)
+    │   ├── TrebovanjaPage.jsx         — Trebovanje Kanban ← NEEDS REBUILD
+    │   ├── NabavkaPage.jsx            — Procurement
+    │   └── ZadaciPage.jsx             — Warehouse tasks Kanban
+    ├── components/
+    │   ├── stanje/
+    │   │   ├── StanjeMatrixTable.jsx
+    │   │   └── StanjeLokCards.jsx
+    │   └── dashboard/
+    │       ├── AlertList.jsx
+    │       └── LocationGrid.jsx
+    └── mock/                          — Legacy mock data (to be removed)
+```
+
+## Outlet Context (from MopakLayout)
+Pages that are children of MopakLayout receive via `useOutletContext()`:
+```javascript
+{
+  activeLok,        // 'sve' | UUID of selected location
+  setActiveLok,     // setter
+  showToast,        // (message) => void
+  stanje,           // { [lokUUID]: [{sifra, naziv, kolicina, jm, minZaliha}] }
+  setStanje,        // setter
+  loading,          // boolean
+  refreshStanje,    // (lokId?) => Promise
+  refreshBadges,    // () => Promise
+}
+```
+
+## Kanban Board Pattern (for TrebovanjaPage, ZadaciPage)
+Trello-style horizontal columns:
+- Each column = one status
+- Cards show: order_number, location badge (colored dot + name), item count, priority, time ago
+- Colored left border (4px) per status color
+- Click card → expand detail panel (side panel or modal)
+- Status transitions via buttons in detail panel (not drag-drop for v1)
+- Real-time updates via Supabase `.on('postgres_changes', ...)` subscriptions
+- Empty column shows subtle placeholder text
+
+## Stanje Tab — Current State & Required Fix
+PANTHEON_WH_MAP currently points to MP magacins (negative POS data = wrong).
+**Fix needed:** Show Centralni magacin stock as the main view — this is available inventory for trebovanje.
+ROBA magacins are empty until VD 2001-2006 transfers are implemented.
+When making trebovanje, user selects items from CM stock to request for their location.
+

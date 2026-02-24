@@ -40,6 +40,8 @@ class ApiService {
   getIspodMinimuma(wh) { return this.get(`/stock/below-minimum${wh ? '/' + wh : ''}`); }
   getArtikalBOM(ident) { return this.get(`/items/${ident}/bom`); }
   searchArtikli(term) { return this.get(`/items/search/${term}`); }
+  getCmStanje() { return this.get("/stock/mopak/cm-stanje"); }
+  getWarehouseAll(wh) { return this.get(`/stock/mopak/warehouse-all/${encodeURIComponent(wh)}`); }
 }
 
 const api = new ApiService();

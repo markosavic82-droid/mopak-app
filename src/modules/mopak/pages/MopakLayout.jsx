@@ -1,31 +1,105 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { Outlet, NavLink } from 'react-router-dom';
 import { MP_LOKS, CENTRAL_LOKS, locColor, findLok } from '../config/mopakConfig';
-import { MOCK_TREBOVANJA, MOCK_NABAVKE, MOCK_STANJE } from '../mock/mopakMockData';
-
-const trebovanjaCount = MOCK_TREBOVANJA.filter((t) => t.status !== 'ISPORUCENO').length;
-const nabavkaCount = MOCK_NABAVKE.filter((n) => n.status !== 'ISPORUCENO').length;
-const zadaciCount = 0;
-
-const TABS = [
-  { to: 'dashboard', label: 'Dashboard' },
-  { to: 'stanje', label: 'Stanje' },
-  { to: 'trebovanja', label: 'Trebovanja', badge: trebovanjaCount },
-  { to: 'nabavka', label: 'Nabavka', badge: nabavkaCount },
-  { to: 'zadaci', label: 'Zadaci', badge: zadaciCount },
-];
+import { mopakService } from '../services/mopakService';
 
 export default function MopakLayout() {
   const [activeLok, setActiveLok] = useState('sve');
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [toast, setToast] = useState(null);
-  const [stanje, setStanje] = useState(() => JSON.parse(JSON.stringify(MOCK_STANJE)));
-  const [origStanje, setOrigStanje] = useState(() => JSON.parse(JSON.stringify(MOCK_STANJE)));
   const dropdownRef = useRef(null);
+
+  // ═══ LIVE DATA STATE ═══
+  // stanje: { [lokUUID]: [ {sifra, naziv, kolicina, jm, minZaliha, ...} ] }
+  const [stanje, setStanje] = useState({});
+  const [loading, setLoading] = useState(true);
+
+  // Badge counts from Supabase
+  const [badges, setBadges] = useState({ trebovanjaCount: 0, nabavkaCount: 0, zadaciCount: 0 });
+
+  // Fetch all stock data on mount
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadData() {
+      setLoading(true);
+      try {
+        const [allStanje, kpi, nabavke] = await Promise.allSettled([
+          mopakService.getStanjeAllLocations(),
+          mopakService.getDashboardKpi(),
+          mopakService.getNabavke(),
+        ]);
+
+        if (cancelled) return;
+
+        if (allStanje.status === 'fulfilled') {
+          setStanje(allStanje.value);
+        }
+
+        const kpiData = kpi.status === 'fulfilled' ? kpi.value : {};
+        const nabavkeData = nabavke.status === 'fulfilled' ? nabavke.value : [];
+
+        setBadges({
+          trebovanjaCount: kpiData.trebovanjaCount || 0,
+          nabavkaCount: nabavkeData.filter(n => n.status !== 'ISPORUCENO').length,
+          zadaciCount: kpiData.zadaciCount || 0,
+        });
+      } catch (e) {
+        console.error('[MopakLayout] loadData error:', e);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    loadData();
+    return () => { cancelled = true; };
+  }, []);
+
+  const TABS = [
+    { to: 'dashboard', label: 'Dashboard' },
+    { to: 'stanje', label: 'Stanje' },
+    { to: 'trebovanja', label: 'Trebovanja', badge: badges.trebovanjaCount },
+    { to: 'nabavka', label: 'Nabavka', badge: badges.nabavkaCount },
+    { to: 'zadaci', label: 'Zadaci', badge: badges.zadaciCount },
+  ];
 
   const showToast = useCallback((msg) => {
     setToast(msg);
     setTimeout(() => setToast(null), 2500);
+  }, []);
+
+  // Refresh stanje for a specific location (after popis, etc.)
+  const refreshStanje = useCallback(async (lokId) => {
+    try {
+      if (lokId) {
+        const data = await mopakService.getStanje(lokId);
+        setStanje(prev => ({ ...prev, [lokId]: data }));
+      } else {
+        const allData = await mopakService.getStanjeAllLocations();
+        setStanje(allData);
+      }
+    } catch (e) {
+      console.error('[MopakLayout] refreshStanje error:', e);
+    }
+  }, []);
+
+  // Refresh badges
+  const refreshBadges = useCallback(async () => {
+    try {
+      const [kpi, nabavke] = await Promise.allSettled([
+        mopakService.getDashboardKpi(),
+        mopakService.getNabavke(),
+      ]);
+      const kpiData = kpi.status === 'fulfilled' ? kpi.value : {};
+      const nabavkeData = nabavke.status === 'fulfilled' ? nabavke.value : [];
+      setBadges({
+        trebovanjaCount: kpiData.trebovanjaCount || 0,
+        nabavkaCount: nabavkeData.filter(n => n.status !== 'ISPORUCENO').length,
+        zadaciCount: kpiData.zadaciCount || 0,
+      });
+    } catch (e) {
+      console.error('[MopakLayout] refreshBadges error:', e);
+    }
   }, []);
 
   useEffect(() => {
@@ -97,6 +171,8 @@ export default function MopakLayout() {
                 {MP_LOKS.map((lok) => {
                   const isSelected = activeLok === lok.id;
                   const color = locColor(lok.id);
+                  const lokItems = stanje[lok.id] || [];
+                  const itemCount = Array.isArray(lokItems) ? lokItems.length : 0;
                   return (
                     <button
                       key={lok.id}
@@ -113,7 +189,7 @@ export default function MopakLayout() {
                       <span className={isSelected ? 'text-white font-semibold' : 'text-white/80'}>
                         {lok.skr} {lok.naziv}
                       </span>
-                      <span className="ml-auto font-mono text-[11px] text-white/40">0</span>
+                      <span className="ml-auto font-mono text-[11px] text-white/40">{itemCount}</span>
                     </button>
                   );
                 })}
@@ -178,6 +254,11 @@ export default function MopakLayout() {
               </NavLink>
             ))}
           </nav>
+
+          {/* Loading indicator */}
+          {loading && (
+            <span className="text-[10px] text-white/30 animate-pulse flex-shrink-0">Učitavam...</span>
+          )}
         </div>
       </div>
 
@@ -190,8 +271,9 @@ export default function MopakLayout() {
             showToast,
             stanje,
             setStanje,
-            origStanje,
-            setOrigStanje,
+            loading,
+            refreshStanje,
+            refreshBadges,
           }}
         />
       </div>
